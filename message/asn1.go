@@ -251,12 +251,30 @@ func parseInt32(bytes []byte) (int32, error) {
 	return int32(ret64), nil
 }
 
-func sizeInt32(i int32) int {
-	return sizeInt64(int64(i))
+// sizeInt32 returns the length of the minimal two's complement encoding of an
+// INTEGER or ENUMERATED value (X.690 8.3.2). Unlike sizeInt64, which encodes
+// unsigned BER lengths, a value whose top bit would be set needs an extra
+// leading byte: 213 is 00 D5, because D5 alone reads as -43.
+func sizeInt32(i int32) (size int) {
+	size = 1
+	for i > 127 {
+		size++
+		i >>= 8
+	}
+	for i < -128 {
+		size++
+		i >>= 8
+	}
+	return
 }
 
 func writeInt32(bytes *Bytes, i int32) int {
-	return writeInt64(bytes, int64(i))
+	size := sizeInt32(i)
+	// Bytes are written back to front, so emit the least significant first.
+	for j := 0; j < size; j++ {
+		bytes.writeBytes([]byte{byte(i >> (8 * uint(j)))})
+	}
+	return size
 }
 
 var bigOne = big.NewInt(1)
